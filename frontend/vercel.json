@@ -1,0 +1,9 @@
+{
+  "framework": "nextjs",
+  "buildCommand": "next build",
+  "outputDirectory": ".next",
+  "env": {
+    "NEXT_PUBLIC_API_URL": "https://codepulse-backend-ktl0.onrender.com",
+    "NEXT_PUBLIC_GOOGLE_CLIENT_ID": "630091409030-ktgsp2jet2k760ijjsugbs5v94ms10m7.apps.googleusercontent.com"
+  }
+}
