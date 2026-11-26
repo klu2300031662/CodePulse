@@ -1,0 +1,2 @@
+HTTP_STATUS:%{http_code}
+TIME:%{time_total}

@@ -64,6 +64,19 @@ const prepCards: PrepCard[] = [
     borderGlow: "group-hover:shadow-emerald-500/10 dark:group-hover:shadow-emerald-500/20",
     tag: "Placement",
   },
+  {
+    title: "Capgemini Puzzle Games",
+    shortTitle: "Capgemini",
+    description: "Practice puzzle games & challenges for Capgemini placement prep",
+    longDescription:
+      "TechnicalHub's Capgemini section offers a curated set of puzzle games and logical challenges commonly asked in Capgemini recruitment assessments. Perfect for sharpening your problem-solving and reasoning skills before the placement drive.",
+    url: "https://technicalhub.io/capgemini/",
+    icon: <Sparkles className="h-6 w-6" />,
+    gradient: "from-orange-500 via-amber-500 to-yellow-500",
+    glowColor: "bg-orange-500",
+    borderGlow: "group-hover:shadow-orange-500/10 dark:group-hover:shadow-orange-500/20",
+    tag: "Puzzle",
+  },
 ]
 
 export default function PrepHub() {

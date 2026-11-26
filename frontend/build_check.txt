@@ -1,0 +1,50 @@
+  ▲ Next.js 14.2.3
+  - Environments: .env.local
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/23) ...
+   Generating static pages (5/23) 
+   Generating static pages (11/23) 
+   Generating static pages (17/23) 
+ ✓ Generating static pages (23/23)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                              Size     First Load JS
+┌ ○ /                                    8.04 kB         117 kB
+├ ○ /_not-found                          143 B          87.4 kB
+├ ƒ /api/analyze-complexity              0 B                0 B
+├ ƒ /api/contests                        0 B                0 B
+├ ƒ /api/execute                         0 B                0 B
+├ ƒ /api/leetcode/recent                 0 B                0 B
+├ ƒ /api/platforms/stats                 0 B                0 B
+├ ○ /dashboard                           13.4 kB         164 kB
+├ ○ /dashboard/analytics                 125 kB          247 kB
+├ ○ /dashboard/company                   3.02 kB        90.3 kB
+├ ○ /dashboard/contests                  5.95 kB         126 kB
+├ ○ /dashboard/leaderboard               6.29 kB         128 kB
+├ ○ /dashboard/platforms                 8.27 kB         169 kB
+├ ○ /dashboard/projects                  9.77 kB         144 kB
+├ ○ /dashboard/settings                  10.8 kB         131 kB
+├ ○ /dashboard/terminal                  15.1 kB         142 kB
+├ ○ /dashboard/tracker                   3.13 kB        90.4 kB
+├ ○ /forgot-password                     5.55 kB         136 kB
+├ ○ /icon.png                            0 B                0 B
+├ ○ /login                               11.9 kB         148 kB
+├ ○ /profile                             13.6 kB         173 kB
+├ ○ /register                            12.6 kB         149 kB
+└ ○ /reset-password                      6.68 kB         137 kB
++ First Load JS shared by all            87.2 kB
+  ├ chunks/7023-1ea39fcf6e7e76af.js      31.6 kB
+  ├ chunks/fd9d1056-cea29363950b5662.js  53.6 kB
+  └ other shared chunks (total)          1.98 kB
+
+
+ƒ Middleware                             27.2 kB
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

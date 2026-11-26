@@ -1,0 +1,2 @@
+ef93c94 fix: restructure Dockerfile to bust Docker cache for pom.xml changes
+b0e56ff fix: upgrade PostgreSQL driver to 42.7.5 to fix Neon SCRAM auth

@@ -1,0 +1,81 @@
+b0e56ff fix: upgrade PostgreSQL driver to 42.7.5 to fix Neon SCRAM auth
+---  
+On branch main
+Your branch is up to date with 'origin/main'.
+
+Changes not staged for commit:
+  (use "git add/rm <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   backend/target/classes/application-prod.properties
+	modified:   backend/target/classes/com/codepulse/backend/BackendApplication.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/AuthController$OtpEntry.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/AuthController.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/CodeExecutionController.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/ContestController.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/FeedbackController.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/FeedbackPayload.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/GitHubLinkController.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/HealthController.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/PlatformLinkController.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/PlatformLinkPayload.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/ProblemController.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/ProblemPayload.class
+	modified:   backend/target/classes/com/codepulse/backend/controllers/StatsController.class
+	modified:   backend/target/classes/com/codepulse/backend/exception/BadRequestException.class
+	modified:   backend/target/classes/com/codepulse/backend/exception/ForbiddenException.class
+	modified:   backend/target/classes/com/codepulse/backend/exception/GlobalExceptionHandler.class
+	modified:   backend/target/classes/com/codepulse/backend/exception/ResourceNotFoundException.class
+	modified:   backend/target/classes/com/codepulse/backend/exception/UnauthorizedException.class
+	modified:   backend/target/classes/com/codepulse/backend/models/Feedback.class
+	modified:   backend/target/classes/com/codepulse/backend/models/GitHubLink.class
+	modified:   backend/target/classes/com/codepulse/backend/models/PlatformLink.class
+	modified:   backend/target/classes/com/codepulse/backend/models/Problem.class
+	modified:   backend/target/classes/com/codepulse/backend/models/User.class
+	modified:   backend/target/classes/com/codepulse/backend/payload/request/CodeExecutionRequest.class
+	modified:   backend/target/classes/com/codepulse/backend/payload/request/LoginRequest.class
+	modified:   backend/target/classes/com/codepulse/backend/payload/request/SignupRequest.class
+	modified:   backend/target/classes/com/codepulse/backend/payload/response/CodeExecutionResponse$CodeExecutionResponseBuilder.class
+	modified:   backend/target/classes/com/codepulse/backend/payload/response/CodeExecutionResponse.class
+	modified:   backend/target/classes/com/codepulse/backend/payload/response/ErrorResponse.class
+	modified:   backend/target/classes/com/codepulse/backend/payload/response/JwtResponse.class
+	modified:   backend/target/classes/com/codepulse/backend/payload/response/MessageResponse.class
+	modified:   backend/target/classes/com/codepulse/backend/repository/FeedbackRepository.class
+	modified:   backend/target/classes/com/codepulse/backend/repository/GitHubLinkRepository.class
+	modified:   backend/target/classes/com/codepulse/backend/repository/PlatformLinkRepository.class
+	modified:   backend/target/classes/com/codepulse/backend/repository/ProblemRepository.class
+	modified:   backend/target/classes/com/codepulse/backend/repository/UserRepository.class
+	modified:   backend/target/classes/com/codepulse/backend/security/WebSecurityConfig.class
+	modified:   backend/target/classes/com/codepulse/backend/security/jwt/AuthEntryPointJwt.class
+	modified:   backend/target/classes/com/codepulse/backend/security/jwt/AuthTokenFilter.class
+	modified:   backend/target/classes/com/codepulse/backend/security/jwt/JwtUtils.class
+	modified:   backend/target/classes/com/codepulse/backend/security/services/CodeExecutionService.class
+	modified:   backend/target/classes/com/codepulse/backend/security/services/EmailService.class
+	modified:   backend/target/classes/com/codepulse/backend/security/services/UserDetailsImpl.class
+	modified:   backend/target/classes/com/codepulse/backend/security/services/UserDetailsServiceImpl.class
+	modified:   backend/target/classes/com/codepulse/backend/service/PlatformAnalyticsService$CacheEntry.class
+	modified:   backend/target/classes/com/codepulse/backend/service/PlatformAnalyticsService.class
+	modified:   backend/target/classes/com/codepulse/backend/service/PlatformStatsService$PlatformStats.class
+	modified:   backend/target/classes/com/codepulse/backend/service/PlatformStatsService.class
+	deleted:    backend/target/maven-status/maven-compiler-plugin/testCompile/default-testCompile/createdFiles.lst
+	modified:   test_body.json
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	frontend/backend_check.txt
+	frontend/backend_response.txt
+	frontend/backend_test.txt
+	frontend/backend_verbose.txt
+	frontend/build_check.txt
+	frontend/curl_out.txt
+	frontend/dashboard_status.txt
+	frontend/dev_out.txt
+	frontend/login_page.html
+	frontend/login_status.txt
+	frontend/register_status.txt
+	frontend/test_out.txt
+	git_status.txt
+
+no changes added to commit (use "git add" and/or "git commit -a")
+---  
+origin	https://github.com/klu2300031662/CodePulse.git (fetch)
+origin	https://github.com/klu2300031662/CodePulse.git (push)

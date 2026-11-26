@@ -1,0 +1,18 @@
+* Host codepulse-backend-ktl0.onrender.com:443 was resolved.
+* IPv6: (none)
+* IPv4: 216.24.57.18, 216.24.57.16
+*   Trying 216.24.57.18:443...
+* schannel: disabled automatic use of client certificate
+* ALPN: curl offers http/1.1
+* ALPN: server accepted http/1.1
+* Established connection to codepulse-backend-ktl0.onrender.com (216.24.57.18 port 443) from 192.168.0.6 port 60008 
+* using HTTP/1.x
+> GET / HTTP/1.1
+> Host: codepulse-backend-ktl0.onrender.com
+> User-Agent: curl/8.21.0
+> Accept: */*
+> 
+* Request completely sent off
+* Operation timed out after 10001 milliseconds with 0 bytes received
+* closing connection #0
+curl: (28) Operation timed out after 10001 milliseconds with 0 bytes received
