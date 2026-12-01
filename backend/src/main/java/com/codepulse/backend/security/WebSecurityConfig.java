@@ -62,7 +62,8 @@ public class WebSecurityConfig {
 
     configuration.setAllowedOrigins(Arrays.asList(
         "http://localhost:3000",
-        "https://code-pulse-iota.vercel.app"));
+        "https://code-pulse-iota.vercel.app",
+        "https://code-pulse-webapp.vercel.app"));
 
     configuration.setAllowedMethods(Arrays.asList(
         "GET", "POST", "PUT", "DELETE", "OPTIONS"));
