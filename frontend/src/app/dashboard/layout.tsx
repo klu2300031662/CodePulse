@@ -48,6 +48,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const { contestsCache, setContestsCache } = useDashboardStore()
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  const [authChecked, setAuthChecked] = useState(false)
+
+  // Redirect unauthenticated visitors to /login once client storage is checked
+  useEffect(() => {
+    const hasLocalUser = typeof window !== "undefined" && !!localStorage.getItem("user")
+    if (!isAuthenticated && !hasLocalUser) {
+      router.replace("/login")
+      return
+    }
+    setAuthChecked(true)
+  }, [isAuthenticated, router])
 
   // Pre-fetch contests on layout mount so Contests tab is instant
   useEffect(() => {
@@ -61,6 +73,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const isActive = (item: (typeof navItems)[0]) => {
     if (item.exact) return pathname === item.href
     return pathname?.startsWith(item.href)
+  }
+
+  if (!authChecked) {
+    return null
   }
 
   return (

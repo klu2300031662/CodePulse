@@ -67,5 +67,22 @@ export const PlatformService = {
       }
       throw new Error('An unexpected error occurred during sync.');
     }
+  },
+
+  updatePlatformStats: async (
+    id: number,
+    stats: { totalSolved: number; easySolved: number; mediumSolved: number; hardSolved: number }
+  ): Promise<PlatformLink> => {
+    try {
+      const response = await api.put(`/platforms/${id}/stats`, stats);
+      return response.data;
+    } catch (error: any) {
+      if (error.response) {
+        throw new Error(error.backendMessage || 'Failed to update platform stats.');
+      } else if (error.request) {
+        throw new Error('Unable to reach the server. Please try again.');
+      }
+      throw new Error('An unexpected error occurred while updating stats.');
+    }
   }
 };

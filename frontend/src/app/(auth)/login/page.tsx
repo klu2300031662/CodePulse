@@ -91,9 +91,24 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showOverlay, setShowOverlay] = useState(false);
+  const [overlayMessage, setOverlayMessage] = useState('Signing you in...');
   const [mounted, setMounted] = useState(false);
 
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+    AuthService.warmup();
+  }, []);
+
+  useEffect(() => {
+    if (!showOverlay) {
+      setOverlayMessage('Signing you in...');
+      return;
+    }
+    const timer = setTimeout(() => {
+      setOverlayMessage('Waking up server — this can take up to 45s on first load...');
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [showOverlay]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,7 +213,7 @@ export default function LoginPage() {
 
   return (
     <>
-      <LoadingOverlay isVisible={showOverlay} />
+      <LoadingOverlay isVisible={showOverlay} message={overlayMessage} />
 
       <div className={`fixed inset-0 flex bg-white dark:bg-[#050510] overflow-hidden transition-opacity duration-700 ${mounted ? 'opacity-100' : 'opacity-0'}`}>
 

@@ -26,6 +26,13 @@ export const useAuthStore = create<AuthState>()(
       isAuthenticated: false,
       isGuest: false,
       login: (user) => {
+        // Clear any stale dashboard cache (e.g. from guest mode or previous account)
+        try {
+          const { invalidateAll } = require('@/lib/store/dashboard.store').useDashboardStore.getState();
+          invalidateAll();
+        } catch (err) {
+          console.error('Failed to invalidate dashboard cache:', err);
+        }
         // Also store in localStorage for axios interceptor compatibility
         localStorage.setItem('user', JSON.stringify(user));
         set({ user, isAuthenticated: true, isGuest: false });
@@ -53,9 +60,14 @@ export const useAuthStore = create<AuthState>()(
       logout: () => {
         // Clear both zustand persisted state AND the 'user' key used by axios interceptor
         localStorage.removeItem('user');
+        localStorage.removeItem('cp_session_cache');
         // Clear the dashboard data cache
-        const { invalidateAll } = require('@/lib/store/dashboard.store').useDashboardStore.getState();
-        invalidateAll();
+        try {
+          const { invalidateAll } = require('@/lib/store/dashboard.store').useDashboardStore.getState();
+          invalidateAll();
+        } catch (err) {
+          console.error('Failed to invalidate dashboard cache:', err);
+        }
         set({ user: null, isAuthenticated: false, isGuest: false });
       },
     }),

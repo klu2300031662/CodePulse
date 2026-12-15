@@ -64,8 +64,9 @@ public class AuthController {
       // Authenticate the user — stateless JWT, no SecurityContext manipulation needed.
       // The JWT filter handles per-request context. Touching SecurityContextHolder here
       // can cross-contaminate auth between concurrent users via Tomcat thread reuse.
+      String identifier = loginRequest.getUsername() != null ? loginRequest.getUsername().trim() : "";
       Authentication authentication = authenticationManager.authenticate(
-          new UsernamePasswordAuthenticationToken(loginRequest.getUsername(), loginRequest.getPassword()));
+          new UsernamePasswordAuthenticationToken(identifier, loginRequest.getPassword()));
       String jwt = jwtUtils.generateJwtToken(authentication);
       
       UserDetailsImpl userDetails = (UserDetailsImpl) authentication.getPrincipal();    
@@ -76,7 +77,7 @@ public class AuthController {
         java.util.Optional<User> userOpt = userRepository.findByUsername(userDetails.getUsername());
         if (userOpt.isEmpty()) {
           // Fallback: user may have logged in with email, try email lookup
-          userOpt = userRepository.findByEmail(userDetails.getEmail());
+          userOpt = userRepository.findByEmailIgnoreCase(userDetails.getEmail());
         }
         if (userOpt.isPresent()) {
           name = userOpt.get().getName();
@@ -109,20 +110,28 @@ public class AuthController {
   @PostMapping("/signup")
   public ResponseEntity<?> registerUser(@Valid @RequestBody SignupRequest signUpRequest) {
     // ── Gmail-only validation ──
-    String email = signUpRequest.getEmail();
-    if (email == null || !email.toLowerCase().endsWith("@gmail.com")) {
+    String email = signUpRequest.getEmail() != null ? signUpRequest.getEmail().trim().toLowerCase() : null;
+    String username = signUpRequest.getUsername() != null ? signUpRequest.getUsername().trim() : null;
+
+    if (email == null || !email.endsWith("@gmail.com")) {
       return ResponseEntity
           .badRequest()
           .body(new MessageResponse("Error: Only Gmail addresses (@gmail.com) are allowed for registration."));
     }
 
-    if (userRepository.existsByUsername(signUpRequest.getUsername())) {
+    if (username == null || username.isEmpty()) {
+      return ResponseEntity
+          .badRequest()
+          .body(new MessageResponse("Error: Username is required!"));
+    }
+
+    if (userRepository.existsByUsernameIgnoreCase(username)) {
       return ResponseEntity
           .badRequest()
           .body(new MessageResponse("Error: Username is already taken!"));
     }
 
-    if (userRepository.existsByEmail(signUpRequest.getEmail())) {
+    if (userRepository.existsByEmailIgnoreCase(email)) {
       return ResponseEntity
           .badRequest()
           .body(new MessageResponse("Error: Email is already in use!"));
@@ -130,8 +139,8 @@ public class AuthController {
 
     try {
       // Create new user's account
-      User user = new User(signUpRequest.getUsername(), 
-                 signUpRequest.getEmail(),
+      User user = new User(username, 
+                 email,
                  encoder.encode(signUpRequest.getPassword()));
                  
       user.setName(signUpRequest.getName());
@@ -155,19 +164,19 @@ public class AuthController {
 
   @PostMapping("/send-otp")
   public ResponseEntity<?> sendOtp(@RequestBody java.util.Map<String, String> payload) {
-    String email = payload.get("email");
+    String email = payload.get("email") != null ? payload.get("email").trim().toLowerCase() : null;
     String name = payload.get("name");
 
-    if (email == null || email.trim().isEmpty()) {
+    if (email == null || email.isEmpty()) {
       return ResponseEntity.badRequest().body(new MessageResponse("Error: Email is required!"));
     }
 
-    if (!email.toLowerCase().endsWith("@gmail.com")) {
+    if (!email.endsWith("@gmail.com")) {
       return ResponseEntity.badRequest()
           .body(new MessageResponse("Error: Only Gmail addresses (@gmail.com) are allowed."));
     }
 
-    if (userRepository.existsByEmail(email)) {
+    if (userRepository.existsByEmailIgnoreCase(email)) {
       return ResponseEntity.badRequest()
           .body(new MessageResponse("Error: Email is already in use!"));
     }
@@ -178,7 +187,7 @@ public class AuthController {
 
     // Store OTP temporarily — we'll use a temp record keyed by email
     // Check if there's already a pending user record, if so update it
-    java.util.Optional<User> existingPending = userRepository.findByEmail(email);
+    java.util.Optional<User> existingPending = userRepository.findByEmailIgnoreCase(email);
     if (existingPending.isPresent()) {
       // If a fully registered user exists, this shouldn't happen — already checked above
       return ResponseEntity.badRequest()
@@ -209,7 +218,7 @@ public class AuthController {
       return ResponseEntity.badRequest().body(new MessageResponse("Error: Email and OTP are required!"));
     }
 
-    String key = email.toLowerCase();
+    String key = email.trim().toLowerCase();
     OtpEntry entry = otpStore.get(key);
 
     if (entry == null) {
@@ -262,13 +271,13 @@ public class AuthController {
 
   @PostMapping("/forgot-password")
   public ResponseEntity<?> forgotPassword(@RequestBody java.util.Map<String, String> payload) {
-    String email = payload.get("email");
+    String email = payload.get("email") != null ? payload.get("email").trim().toLowerCase() : null;
     
-    if (email == null || email.trim().isEmpty()) {
+    if (email == null || email.isEmpty()) {
       return ResponseEntity.badRequest().body(new MessageResponse("Error: Email is required!"));
     }
     
-    java.util.Optional<User> userOptional = userRepository.findByEmail(email);
+    java.util.Optional<User> userOptional = userRepository.findByEmailIgnoreCase(email);
     if (!userOptional.isPresent()) {
       return ResponseEntity.badRequest().body(new MessageResponse("Error: User with this email not found!"));
     }
@@ -379,17 +388,20 @@ public class AuthController {
         int paddingNeeded = (4 - payloadSegment.length() % 4) % 4;
         payloadSegment = payloadSegment + "=".repeat(paddingNeeded);
         byte[] decodedBytes = java.util.Base64.getUrlDecoder().decode(payloadSegment);
-        String payloadJson = new String(decodedBytes);
+        String payloadJson = new String(decodedBytes, java.nio.charset.StandardCharsets.UTF_8);
         
         // Parse JSON (Using Jackson since it's available in Spring Boot)
         com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
         com.fasterxml.jackson.databind.JsonNode jsonNode = mapper.readTree(payloadJson);
         
-        String email = jsonNode.get("email").asText();
-        String name = jsonNode.has("name") ? jsonNode.get("name").asText() : email.split("@")[0];
+        if (!jsonNode.hasNonNull("email")) {
+          return ResponseEntity.badRequest().body(new MessageResponse("Error: Google account email not provided."));
+        }
+        String email = jsonNode.get("email").asText().trim().toLowerCase();
+        String name = jsonNode.hasNonNull("name") ? jsonNode.get("name").asText() : email.split("@")[0];
         
         User user;
-        java.util.Optional<User> userOpt = userRepository.findByEmail(email);
+        java.util.Optional<User> userOpt = userRepository.findByEmailIgnoreCase(email);
         
         if (userOpt.isPresent()) {
             user = userOpt.get();
@@ -398,6 +410,7 @@ public class AuthController {
             String randomPass = java.util.UUID.randomUUID().toString();
             user = new User(tempUsername, email, encoder.encode(randomPass));
             user.setName(name);
+            user.setEmailVerified(true);
             userRepository.save(user);
         }
 

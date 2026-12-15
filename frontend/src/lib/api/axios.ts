@@ -8,7 +8,7 @@ const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 30000, // 30s timeout (Render free tier cold starts)
+  timeout: 65000, // 65s timeout (Render free tier cold starts + Neon DB wake-up)
 });
 
 // Helper to check if current user is guest
@@ -79,7 +79,8 @@ api.interceptors.response.use(
         if (!isAuthPage && !isAuthRequest && !isGuestUser()) {
           localStorage.removeItem('user');
           localStorage.removeItem('auth-storage');
-          window.location.href = '/';
+          localStorage.removeItem('cp_session_cache');
+          window.location.href = '/login';
         }
       }
 

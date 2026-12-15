@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Trophy, ExternalLink, Clock, Loader2, Link2 } from "lucide-react"
 import { useAuthStore } from "@/lib/store/auth.store"
 import { useDashboardStore } from "@/lib/store/dashboard.store"
@@ -54,8 +54,25 @@ export default function ContestList() {
   const user = useAuthStore((state) => state.user) as any
   const platforms = useDashboardStore((state) => state.platforms)
 
-  // Get linked platform names (normalized for matching)
-  const linkedPlatformNames = platforms.map((p: any) => p.platformName)
+  const linkedPlatformNames = useMemo(
+    () => platforms.map((p: any) => p.platformName),
+    [platforms]
+  )
+
+  // Sync local state whenever DashboardLayout or another component populates contestsCache
+  useEffect(() => {
+    if (contestsCache?.data) {
+      setAllContests(
+        contestsCache.data.map((c: any) => ({
+          platform: c.platform,
+          title: c.title,
+          startTime: c.startTime,
+          url: c.url,
+        }))
+      )
+      setLoading(false)
+    }
+  }, [contestsCache])
 
   useEffect(() => {
     if (user?.isGuest) {
@@ -80,7 +97,6 @@ export default function ContestList() {
           startTime: c.startTime,
           url: c.url,
         })))
-        // Store full contest data in shared Zustand cache (Contests tab reuses this)
         setContestsCache(contests)
       })
       .catch((err) => console.error("Contest fetch error", err))
@@ -88,17 +104,19 @@ export default function ContestList() {
   }, [user?.isGuest]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Dashboard: Filter contests to only linked platforms
-  const filteredContests = allContests.filter((c) => {
-    return linkedPlatformNames.some((name: string) =>
-      c.platform.toLowerCase().includes(name.toLowerCase()) ||
-      name.toLowerCase().includes(c.platform.toLowerCase())
-    )
-  })
-
-  const upcomingContests = filteredContests
-    .filter((c) => c.startTime * 1000 > Date.now())
-    .sort((a, b) => a.startTime - b.startTime)
-    .slice(0, 6)
+  const upcomingContests = useMemo(() => {
+    const now = Date.now()
+    return allContests
+      .filter((c) =>
+        linkedPlatformNames.some((name: string) =>
+          c.platform.toLowerCase().includes(name.toLowerCase()) ||
+          name.toLowerCase().includes(c.platform.toLowerCase())
+        )
+      )
+      .filter((c) => c.startTime * 1000 > now)
+      .sort((a, b) => a.startTime - b.startTime)
+      .slice(0, 6)
+  }, [allContests, linkedPlatformNames])
 
   const noPlatformsLinked = linkedPlatformNames.length === 0
 

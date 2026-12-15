@@ -68,11 +68,12 @@ public class PlatformLinkController {
                     link.getLastSyncedAt().isBefore(LocalDateTime.now().minusMinutes(15));
 
             if (shouldSync) {
+                final Long linkId = link.getId();
                 java.util.concurrent.CompletableFuture.runAsync(() -> {
                     try {
-                        syncPlatformData(link);
+                        platformLinkRepository.findById(linkId).ifPresent(this::syncPlatformData);
                     } catch (Exception e) {
-                        logger.warn("Async auto-sync error for platform {}: {}", link.getPlatformName(), e.getMessage());
+                        logger.warn("Async auto-sync error for platform id {}: {}", linkId, e.getMessage());
                     }
                 });
             }
@@ -145,7 +146,36 @@ public class PlatformLinkController {
             throw new ForbiddenException("You do not have permission to sync this platform.");
         }
 
-        syncPlatformData(link);
+        String syncError = syncPlatformData(link);
+        if (syncError != null) {
+            return ResponseEntity.status(502).body(Map.of(
+                    "message", syncError,
+                    "error", "Sync Failed"
+            ));
+        }
+        return ResponseEntity.ok(link);
+    }
+
+    // ── PUT /api/platforms/{id}/stats — Persist stats fetched by frontend proxy ──
+    @PutMapping("/{id}/stats")
+    public ResponseEntity<?> updatePlatformStats(@PathVariable Long id, @RequestBody PlatformStatsPayload payload) {
+        User user = getCurrentUser();
+
+        PlatformLink link = platformLinkRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Platform link", "id", id));
+
+        if (!link.getUser().getId().equals(user.getId())) {
+            throw new ForbiddenException("You do not have permission to update this platform.");
+        }
+
+        if (payload.getTotalSolved() != null) link.setTotalSolved(payload.getTotalSolved());
+        if (payload.getEasySolved() != null) link.setEasySolved(payload.getEasySolved());
+        if (payload.getMediumSolved() != null) link.setMediumSolved(payload.getMediumSolved());
+        if (payload.getHardSolved() != null) link.setHardSolved(payload.getHardSolved());
+        link.setLastSyncedAt(LocalDateTime.now());
+        link.setSynced(true);
+
+        platformLinkRepository.save(link);
         return ResponseEntity.ok(link);
     }
 
@@ -185,7 +215,7 @@ public class PlatformLinkController {
     }
 
     // ── Internal: Sync stats from platform API and persist to DB ──
-    private void syncPlatformData(PlatformLink link) {
+    private String syncPlatformData(PlatformLink link) {
         try {
             PlatformStatsService.PlatformStats stats = platformStatsService.fetchStats(
                     link.getPlatformName(), link.getUsername()
@@ -196,7 +226,7 @@ public class PlatformLinkController {
                 link.setLastSyncedAt(LocalDateTime.now());
                 link.setSynced(true);
                 platformLinkRepository.save(link);
-                return;
+                return null;
             }
 
             if (stats.error == null) {
@@ -209,16 +239,35 @@ public class PlatformLinkController {
                 platformLinkRepository.save(link);
                 logger.info("Synced {} for '{}': {} total solved",
                         link.getPlatformName(), link.getUsername(), stats.totalSolved);
+                return null;
             } else {
                 logger.warn("Sync failed for {} user '{}': {}",
                         link.getPlatformName(), link.getUsername(), stats.error);
                 // Don't update stats if sync failed — keep old values
+                return stats.error;
             }
         } catch (Exception e) {
             logger.error("Error syncing {} for '{}': {}",
                     link.getPlatformName(), link.getUsername(), e.getMessage());
+            return "Sync failed: " + e.getMessage();
         }
     }
+}
+
+class PlatformStatsPayload {
+    private Integer totalSolved;
+    private Integer easySolved;
+    private Integer mediumSolved;
+    private Integer hardSolved;
+
+    public Integer getTotalSolved() { return totalSolved; }
+    public void setTotalSolved(Integer totalSolved) { this.totalSolved = totalSolved; }
+    public Integer getEasySolved() { return easySolved; }
+    public void setEasySolved(Integer easySolved) { this.easySolved = easySolved; }
+    public Integer getMediumSolved() { return mediumSolved; }
+    public void setMediumSolved(Integer mediumSolved) { this.mediumSolved = mediumSolved; }
+    public Integer getHardSolved() { return hardSolved; }
+    public void setHardSolved(Integer hardSolved) { this.hardSolved = hardSolved; }
 }
 
 class PlatformLinkPayload {

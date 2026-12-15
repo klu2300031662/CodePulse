@@ -1,10 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useAuthStore } from "@/lib/store/auth.store"
 import { useDashboardStore } from "@/lib/store/dashboard.store"
 import { isGuestMode } from "@/lib/guest-data"
-import { Flame, ExternalLink, Clock, Code2, Zap, Trophy, Loader2 } from "lucide-react"
+import { Flame, ExternalLink, Clock, Code2, Zap, Trophy, Loader2, RefreshCw } from "lucide-react"
 
 interface RecentSubmission {
   id: string
@@ -79,11 +79,16 @@ function isToday(timestamp: string): boolean {
 export default function RecentlySolved() {
   const [submissions, setSubmissions] = useState<RecentSubmission[]>([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState("")
   const user = useAuthStore((state) => state.user) as any
   const { platforms, fetchPlatforms } = useDashboardStore()
 
-  useEffect(() => {
+  const leetcodeUsername = platforms.find(
+    (p) => p.platformName.toLowerCase() === "leetcode"
+  )?.username
+
+  const loadRecent = useCallback(async (isManual = false) => {
     if (user?.isGuest || isGuestMode()) {
       setSubmissions([])
       setError("Connect your coding platforms to see recent submissions")
@@ -91,37 +96,82 @@ export default function RecentlySolved() {
       return
     }
 
-    const load = async () => {
-      try {
+    if (isManual) setRefreshing(true)
+
+    try {
+      let username = leetcodeUsername
+      if (!username) {
         const plats = await fetchPlatforms(false)
-        const leetcode = plats.find(
-          (p) => p.platformName.toLowerCase() === "leetcode"
-        )
+        username = plats.find((p) => p.platformName.toLowerCase() === "leetcode")?.username
+      }
 
-        if (!leetcode) {
-          setError("Link your LeetCode account to see recent solves")
-          setLoading(false)
-          return
-        }
-
-        const res = await fetch(
-          `/api/leetcode/recent?username=${encodeURIComponent(leetcode.username)}`
-        )
-
-        if (!res.ok) throw new Error("Failed to fetch")
-
-        const data = await res.json()
-        setSubmissions(data.submissions || [])
-      } catch (err) {
-        console.error("Failed to fetch recent submissions:", err)
-        setError("Could not load recent submissions")
-      } finally {
+      if (!username) {
+        setSubmissions([])
+        setError("Link your LeetCode account to see recent solves")
         setLoading(false)
+        setRefreshing(false)
+        return
+      }
+
+      // Stale-while-revalidate: render cached items immediately if available, but still fetch fresh data
+      const cacheKey = `cp_lc_recent_${username}`
+      if (!isManual) {
+        try {
+          const raw = sessionStorage.getItem(cacheKey)
+          if (raw) {
+            const cached = JSON.parse(raw)
+            if (Array.isArray(cached.submissions) && cached.submissions.length > 0) {
+              setSubmissions(cached.submissions)
+              setLoading(false)
+            }
+          }
+        } catch {}
+      }
+
+      setError("")
+      const res = await fetch(
+        `/api/leetcode/recent?username=${encodeURIComponent(username)}&t=${Date.now()}`,
+        { cache: "no-store" }
+      )
+
+      if (!res.ok) throw new Error("Failed to fetch")
+
+      const data = await res.json()
+      const subs = data.submissions || []
+      setSubmissions(subs)
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), submissions: subs }))
+      } catch {}
+    } catch (err) {
+      console.error("Failed to fetch recent submissions:", err)
+      setSubmissions((prev) => {
+        if (prev.length === 0) setError("Could not load recent submissions")
+        return prev
+      })
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [user?.isGuest, leetcodeUsername, fetchPlatforms])
+
+  useEffect(() => {
+    loadRecent(false)
+  }, [loadRecent])
+
+  // Auto-refresh when returning to the tab after solving a problem
+  useEffect(() => {
+    const onFocus = () => {
+      if (document.visibilityState === "visible") {
+        loadRecent(false)
       }
     }
-
-    load()
-  }, [user?.isGuest, fetchPlatforms])
+    window.addEventListener("focus", onFocus)
+    document.addEventListener("visibilitychange", onFocus)
+    return () => {
+      window.removeEventListener("focus", onFocus)
+      document.removeEventListener("visibilitychange", onFocus)
+    }
+  }, [loadRecent])
 
   const todayCount = submissions.filter((s) => isToday(s.timestamp)).length
 
@@ -154,6 +204,16 @@ export default function RecentlySolved() {
           <span className="text-xs text-zinc-400 dark:text-zinc-500 font-medium">
             {submissions.length} recent
           </span>
+          {leetcodeUsername && (
+            <button
+              onClick={() => loadRecent(true)}
+              disabled={refreshing}
+              title="Refresh recent submissions"
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-white/[0.06] transition-colors disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            </button>
+          )}
         </div>
       </div>
 

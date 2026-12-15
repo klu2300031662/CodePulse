@@ -31,36 +31,58 @@ const SITE_MAP: Record<string, string> = {
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
+const CONTEST_CACHE_TTL_MS = 5 * 60 * 1000;
+let cachedContestsPayload: { contests: UnifiedContest[]; source: string } | null = null;
+let cacheExpiresAt = 0;
+let inFlightContests: Promise<{ contests: UnifiedContest[]; source: string }> | null = null;
+
+export async function GET(_request: NextRequest) {
   try {
-    // Try Kontests.net first
-    const kontestsData = await fetchFromKontests();
-    if (kontestsData.length > 0) {
-      return NextResponse.json({ contests: kontestsData, source: "kontests.net" });
+    if (cachedContestsPayload && Date.now() < cacheExpiresAt) {
+      return NextResponse.json(cachedContestsPayload);
     }
 
-    // Fallback: aggregate from individual platform APIs
-    const fallbackData = await fetchFallbackContests();
-    return NextResponse.json({ contests: fallbackData, source: "fallback" });
+    if (!inFlightContests) {
+      inFlightContests = loadContests().finally(() => {
+        inFlightContests = null;
+      });
+    }
+
+    const payload = await inFlightContests;
+    cachedContestsPayload = payload;
+    cacheExpiresAt = Date.now() + CONTEST_CACHE_TTL_MS;
+    return NextResponse.json(payload);
   } catch (error) {
     console.error("Failed to fetch contests:", error);
-
-    // Last resort: try fallback
-    try {
-      const fallbackData = await fetchFallbackContests();
-      return NextResponse.json({ contests: fallbackData, source: "fallback" });
-    } catch {
-      return NextResponse.json(
-        { contests: [], error: "Failed to fetch contest data" },
-        { status: 500 }
-      );
+    if (cachedContestsPayload) {
+      return NextResponse.json(cachedContestsPayload);
     }
+    return NextResponse.json(
+      { contests: [], error: "Failed to fetch contest data" },
+      { status: 500 }
+    );
   }
+}
+
+async function loadContests(): Promise<{ contests: UnifiedContest[]; source: string }> {
+  // Run Kontests (short 2.5s timeout) and direct platform APIs in parallel
+  const [kontestsRes, fallbackRes] = await Promise.allSettled([
+    fetchFromKontests(),
+    fetchFallbackContests(),
+  ]);
+
+  const fallbackData = fallbackRes.status === "fulfilled" ? fallbackRes.value : [];
+  if (fallbackData.length > 0) {
+    return { contests: fallbackData, source: "direct" };
+  }
+
+  const kontestsData = kontestsRes.status === "fulfilled" ? kontestsRes.value : [];
+  return { contests: kontestsData, source: "kontests.net" };
 }
 
 async function fetchFromKontests(): Promise<UnifiedContest[]> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), 2500);
 
   try {
     const res = await fetch("https://kontests.net/api/v1/all", {
@@ -102,104 +124,89 @@ async function fetchFromKontests(): Promise<UnifiedContest[]> {
 }
 
 async function fetchFallbackContests(): Promise<UnifiedContest[]> {
-  const contests: UnifiedContest[] = [];
   const now = Date.now();
 
-  // Codeforces API — always reliable
-  try {
+  const fetchCodeforces = async (): Promise<UnifiedContest[]> => {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-
-    const res = await fetch("https://codeforces.com/api/contest.list?gym=false", {
-      signal: controller.signal,
-      cache: "no-store",
-    });
-    clearTimeout(timeout);
-
-    if (res.ok) {
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch("https://codeforces.com/api/contest.list?gym=false", {
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      if (!res.ok) return [];
       const data = await res.json();
-      if (data.status === "OK") {
-        const upcoming = data.result
-          .filter((c: any) => c.phase === "BEFORE" || c.phase === "CODING")
-          .slice(0, 15);
-
-        for (const c of upcoming) {
-          const startMs = c.startTimeSeconds * 1000;
-          contests.push({
-            platform: "Codeforces",
-            title: c.name,
-            startTime: c.startTimeSeconds,
-            endTime: c.startTimeSeconds + c.durationSeconds,
-            duration: c.durationSeconds,
-            url: `https://codeforces.com/contest/${c.id}`,
-            status: c.phase === "CODING" ? "ongoing" : "upcoming",
-          });
-        }
-      }
+      if (data.status !== "OK") return [];
+      return data.result
+        .filter((c: any) => c.phase === "BEFORE" || c.phase === "CODING")
+        .slice(0, 15)
+        .map((c: any) => ({
+          platform: "Codeforces",
+          title: c.name,
+          startTime: c.startTimeSeconds,
+          endTime: c.startTimeSeconds + c.durationSeconds,
+          duration: c.durationSeconds,
+          url: `https://codeforces.com/contest/${c.id}`,
+          status: (c.phase === "CODING" ? "ongoing" : "upcoming") as "upcoming" | "ongoing",
+        }));
+    } catch (e) {
+      console.error("Codeforces contest fallback failed:", e);
+      return [];
+    } finally {
+      clearTimeout(timeout);
     }
-  } catch (e) {
-    console.error("Codeforces contest fallback failed:", e);
-  }
+  };
 
-  // LeetCode GraphQL — upcoming contests
-  try {
+  const fetchLeetCode = async (): Promise<UnifiedContest[]> => {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-
-    const query = `{ upcomingContests { title startTime duration titleSlug } }`;
-    const res = await fetch("https://leetcode.com/graphql", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0" },
-      body: JSON.stringify({ query }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-
-    if (res.ok) {
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const query = `{ upcomingContests { title startTime duration titleSlug } }`;
+      const res = await fetch("https://leetcode.com/graphql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0" },
+        body: JSON.stringify({ query }),
+        signal: controller.signal,
+      });
+      if (!res.ok) return [];
       const data = await res.json();
       const upcoming = data?.data?.upcomingContests || [];
-
-      for (const c of upcoming.slice(0, 10)) {
+      return upcoming.slice(0, 10).map((c: any) => {
         const startMs = c.startTime * 1000;
-        contests.push({
+        return {
           platform: "LeetCode",
           title: c.title,
           startTime: c.startTime,
           endTime: c.startTime + c.duration,
           duration: c.duration,
           url: `https://leetcode.com/contest/${c.titleSlug}/`,
-          status: (now >= startMs && now < (c.startTime + c.duration) * 1000 ? "ongoing" : "upcoming"),
-        });
-      }
+          status: (now >= startMs && now < (c.startTime + c.duration) * 1000 ? "ongoing" : "upcoming") as "upcoming" | "ongoing",
+        };
+      });
+    } catch (e) {
+      console.error("LeetCode contest fallback failed:", e);
+      return [];
+    } finally {
+      clearTimeout(timeout);
     }
-  } catch (e) {
-    console.error("LeetCode contest fallback failed:", e);
-  }
+  };
 
-  // CodeChef — scrape contests list
-  try {
+  const fetchCodeChef = async (): Promise<UnifiedContest[]> => {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-
-    const res = await fetch("https://www.codechef.com/api/list/contests/all?sort_by=START&sorting_order=asc&offset=0&mode=all", {
-      signal: controller.signal,
-      headers: {
-        "User-Agent": "Mozilla/5.0",
-        "Accept": "application/json",
-      },
-      cache: "no-store",
-    });
-    clearTimeout(timeout);
-
-    if (res.ok) {
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch("https://www.codechef.com/api/list/contests/all?sort_by=START&sorting_order=asc&offset=0&mode=all", {
+        signal: controller.signal,
+        headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" },
+        cache: "no-store",
+      });
+      if (!res.ok) return [];
       const data = await res.json();
-
-      // Present contests (ongoing)
-      const present = data?.present_contests || [];
-      for (const c of present) {
+      const items: UnifiedContest[] = [];
+      for (const c of (data?.present_contests || [])) {
         const start = new Date(c.contest_start_date_iso || c.contest_start_date).getTime();
         const end = new Date(c.contest_end_date_iso || c.contest_end_date).getTime();
-        contests.push({
+        items.push({
           platform: "CodeChef",
           title: c.contest_name,
           startTime: Math.floor(start / 1000),
@@ -209,13 +216,10 @@ async function fetchFallbackContests(): Promise<UnifiedContest[]> {
           status: "ongoing",
         });
       }
-
-      // Future contests (upcoming)
-      const future = data?.future_contests || [];
-      for (const c of future.slice(0, 10)) {
+      for (const c of (data?.future_contests || []).slice(0, 10)) {
         const start = new Date(c.contest_start_date_iso || c.contest_start_date).getTime();
         const end = new Date(c.contest_end_date_iso || c.contest_end_date).getTime();
-        contests.push({
+        items.push({
           platform: "CodeChef",
           title: c.contest_name,
           startTime: Math.floor(start / 1000),
@@ -225,10 +229,16 @@ async function fetchFallbackContests(): Promise<UnifiedContest[]> {
           status: "upcoming",
         });
       }
+      return items;
+    } catch (e) {
+      console.error("CodeChef contest fallback failed:", e);
+      return [];
+    } finally {
+      clearTimeout(timeout);
     }
-  } catch (e) {
-    console.error("CodeChef contest fallback failed:", e);
-  }
+  };
 
+  const results = await Promise.allSettled([fetchCodeforces(), fetchLeetCode(), fetchCodeChef()]);
+  const contests = results.flatMap(r => (r.status === "fulfilled" ? r.value : []));
   return contests.sort((a, b) => a.startTime - b.startTime);
 }

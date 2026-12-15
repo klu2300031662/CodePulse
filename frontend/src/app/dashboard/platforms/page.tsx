@@ -14,7 +14,7 @@ import { useAuthStore } from "@/lib/store/auth.store"
 import GuestGate from "@/components/dashboard/GuestGate"
 import { Link2, Unlink, RefreshCw, AlertCircle, Plus, CheckCircle2, XCircle, Clock, Loader2, AlertTriangle, Lock, ShieldAlert } from "lucide-react"
 
-const NO_PUBLIC_API_PLATFORMS = ["HackerRank", "InterviewBit", "GeeksForGeeks"]
+const NO_PUBLIC_API_PLATFORMS = ["HackerRank", "InterviewBit"]
 
 const SUPPORTED_PLATFORMS = ["LeetCode", "CodeChef", "HackerRank", "Codeforces", "InterviewBit", "GeeksForGeeks"]
 
@@ -33,7 +33,7 @@ function getPlatformStyle(name: string) {
 
 export default function PlatformsPage() {
   const user = useAuthStore((state) => state.user) as any
-  const { platforms, fetchPlatforms, invalidatePlatforms, removePlatformOptimistic, addPlatformOptimistic } = useDashboardStore()
+  const { platforms, fetchPlatforms, invalidatePlatforms, removePlatformOptimistic, addPlatformOptimistic, updatePlatformOptimistic } = useDashboardStore()
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isLinking, setIsLinking] = useState(false)
   const [error, setError] = useState("")
@@ -61,7 +61,7 @@ export default function PlatformsPage() {
 
   const loadPlatforms = async () => {
     invalidatePlatforms()
-    await fetchPlatforms(user?.isGuest)
+    await fetchPlatforms(user?.isGuest, true)
   }
 
   const handleLink = async (e: React.FormEvent) => {
@@ -90,28 +90,50 @@ export default function PlatformsPage() {
     setSyncSuccess(prev => { const n = new Set(prev); n.delete(id); return n })
 
     try {
+      let updatedPlatform: PlatformLink | null = null
+
       // Try backend sync first
       try {
-        await PlatformService.syncPlatform(id)
+        updatedPlatform = await PlatformService.syncPlatform(id)
       } catch {
-        // Backend sync failed — fetch real-time stats from platform API directly
+        // Backend sync failed — fetch real-time stats from Next.js platform proxy
         const res = await fetch(
           `/api/platforms/stats?platform=${encodeURIComponent(platform.platformName)}&username=${encodeURIComponent(platform.username)}`
         )
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}))
-          throw new Error(errData.error || "Sync failed – platform API may be unavailable")
+        const statsData = await res.json().catch(() => ({}))
+        if (!res.ok || statsData.error) {
+          throw new Error(statsData.error || "Sync failed – platform API may be unavailable")
+        }
+
+        if (!statsData.notPublic) {
+          // Persist the freshly fetched stats to the backend DB
+          updatedPlatform = await PlatformService.updatePlatformStats(id, {
+            totalSolved: statsData.totalSolved ?? 0,
+            easySolved: statsData.easySolved ?? 0,
+            mediumSolved: statsData.mediumSolved ?? 0,
+            hardSolved: statsData.hardSolved ?? 0,
+          })
         }
       }
-      
+
+      if (updatedPlatform) {
+        updatePlatformOptimistic(updatedPlatform)
+      } else {
+        await loadPlatforms()
+      }
+
       setSyncSuccess(prev => new Set(prev).add(id))
-      loadPlatforms()
       setTimeout(() => setSyncSuccess(prev => { const n = new Set(prev); n.delete(id); return n }), 3000)
     } catch (err: any) {
       setSyncErrors(prev => ({ ...prev, [id]: err.message || "Sync failed – Retry" }))
     } finally {
       setSyncingIds(prev => { const n = new Set(prev); n.delete(id); return n })
     }
+  }
+
+  const handleSyncAll = async () => {
+    const syncable = platforms.filter(p => !NO_PUBLIC_API_PLATFORMS.includes(p.platformName))
+    await Promise.allSettled(syncable.map(p => handleSync(p)))
   }
 
   const handleUnlink = async () => {
@@ -146,8 +168,21 @@ export default function PlatformsPage() {
           <p className="text-muted-foreground">Link your coding accounts to automatically sync your statistics.</p>
         </div>
         
-        {/* Link Account Dialog */}
-        <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+        {/* Actions */}
+        <div className="flex items-center gap-2">
+          {platforms.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={handleSyncAll}
+              disabled={syncingIds.size > 0}
+              className="flex gap-2"
+            >
+              <RefreshCw className={`h-4 w-4 ${syncingIds.size > 0 ? "animate-spin" : ""}`} />
+              Sync All
+            </Button>
+          )}
+          {/* Link Account Dialog */}
+          <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
           <DialogTrigger asChild>
             <Button className="flex gap-2">
               <Plus className="h-4 w-4" /> Link Account
@@ -217,6 +252,7 @@ export default function PlatformsPage() {
             </form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       {/* Platform Cards Grid */}

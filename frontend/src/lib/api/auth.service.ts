@@ -77,9 +77,19 @@ function handleAuthError(error: any, context: string): Error {
 }
 
 export const AuthService = {
+  /**
+   * Silently ping the backend /health endpoint to wake up Render free-tier
+   * instances while the user is filling in credentials.
+   */
+  warmup: () => {
+    const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://codepulse-backend-ktl0.onrender.com';
+    const healthUrl = `${rawApiUrl.replace(/\/+$/, '')}/health`;
+    fetch(healthUrl, { method: 'GET', mode: 'cors' }).catch(() => {});
+  },
+
   login: async (data: any) => {
     try {
-      const response = await api.post('auth/signin', data);
+      const response = await api.post('auth/signin', data, { timeout: 65000 });
       if (response.data.token) {
         // Store in localStorage for the axios interceptor
         localStorage.setItem('user', JSON.stringify(response.data));
@@ -174,7 +184,7 @@ export const AuthService = {
 
   googleLogin: async (credential: string) => {
     try {
-      const response = await api.post('auth/google', { credential });
+      const response = await api.post('auth/google', { credential }, { timeout: 65000 });
       if (response.data.token) {
         localStorage.setItem('user', JSON.stringify(response.data));
         setCachedSession(response.data);

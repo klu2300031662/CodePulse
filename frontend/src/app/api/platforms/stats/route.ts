@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
  */
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -25,6 +26,7 @@ export async function GET(request: NextRequest) {
       case "codechef":
         return await fetchCodeChef(username);
       case "geeksforgeeks":
+        return await fetchGFG(username);
       case "hackerrank":
       case "interviewbit":
         return NextResponse.json({
@@ -150,11 +152,9 @@ async function fetchCodeChef(username: string) {
     );
     if (res.ok) {
       const data = await res.json();
-      if (data && data.success !== false && data.profile) {
+      if (data && data.success !== false && (data.profile || data.fullySolved)) {
         // This API returns fullySolved and partiallySolved
-        const total = (data.currentRating ? 
-          (data.fullySolved?.count || 0) + (data.partiallySolved?.count || 0) : 0
-        );
+        const total = (data.fullySolved?.count || 0) + (data.partiallySolved?.count || 0);
         
         if (total > 0) {
           return NextResponse.json({

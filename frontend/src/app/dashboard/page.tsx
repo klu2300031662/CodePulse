@@ -18,19 +18,17 @@ import Image from "next/image"
 export default function DashboardPage() {
   const user = useAuthStore((state) => state.user) as any
   const { platforms, platformsLoaded, fetchPlatforms } = useDashboardStore()
-  const [initializing, setInitializing] = useState(!platformsLoaded)
+  const [initializing, setInitializing] = useState(() => !platformsLoaded && platforms.length === 0)
 
   useEffect(() => {
+    let active = true
     const init = async () => {
       await fetchPlatforms(user?.isGuest)
-      setInitializing(false)
+      if (active) setInitializing(false)
     }
-    if (!platformsLoaded) {
-      init()
-    } else {
-      setInitializing(false)
-    }
-  }, [user?.isGuest, platformsLoaded, fetchPlatforms])
+    init()
+    return () => { active = false }
+  }, [user?.isGuest, fetchPlatforms])
 
   if (initializing) {
     return (

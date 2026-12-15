@@ -47,6 +47,7 @@ public class PlatformStatsService {
             case "codechef":
                 return fetchCodeChef(username);
             case "geeksforgeeks":
+                return fetchGFG(username);
             case "hackerrank":
             case "interviewbit":
                 PlatformStats notPublic = new PlatformStats();
@@ -63,27 +64,51 @@ public class PlatformStatsService {
     private PlatformStats fetchLeetCode(String username) {
         PlatformStats stats = new PlatformStats();
         try {
-            String query = "{\"query\":\"query getUserProfile($username: String!) { matchedUser(username: $username) { submitStats { acSubmissionNum { difficulty count } } } }\",\"variables\":{\"username\":\"" + username + "\"}}";
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            java.util.Map<String, Object> payload = java.util.Map.of(
+                    "query", "query getUserProfile($username: String!) { matchedUser(username: $username) { submitStatsGlobal { acSubmissionNum { difficulty count } } submitStats { acSubmissionNum { difficulty count } } } }",
+                    "variables", java.util.Map.of("username", username)
+            );
+            String query = mapper.writeValueAsString(payload);
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create("https://leetcode.com/graphql"))
                     .header("Content-Type", "application/json")
-                    .header("User-Agent", "Mozilla/5.0")
+                    .header("Referer", "https://leetcode.com")
+                    .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                    .timeout(Duration.ofSeconds(10))
                     .POST(HttpRequest.BodyPublishers.ofString(query))
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
             if (response.statusCode() == 200) {
-                String body = response.body();
-                if (body.contains("\"matchedUser\":null")) {
+                com.fasterxml.jackson.databind.JsonNode root = mapper.readTree(response.body());
+                com.fasterxml.jackson.databind.JsonNode matchedUser = root.path("data").path("matchedUser");
+                if (matchedUser.isMissingNode() || matchedUser.isNull()) {
                     stats.error = "LeetCode user '" + username + "' not found";
                     return stats;
                 }
-                stats.totalSolved = extractCount(body, "All");
-                stats.easySolved = extractCount(body, "Easy");
-                stats.mediumSolved = extractCount(body, "Medium");
-                stats.hardSolved = extractCount(body, "Hard");
+
+                com.fasterxml.jackson.databind.JsonNode acList = matchedUser.path("submitStatsGlobal").path("acSubmissionNum");
+                if (!acList.isArray() || acList.isEmpty()) {
+                    acList = matchedUser.path("submitStats").path("acSubmissionNum");
+                }
+
+                if (acList.isArray()) {
+                    for (com.fasterxml.jackson.databind.JsonNode node : acList) {
+                        String diff = node.path("difficulty").asText("");
+                        int count = node.path("count").asInt(0);
+                        switch (diff) {
+                            case "All" -> stats.totalSolved = count;
+                            case "Easy" -> stats.easySolved = count;
+                            case "Medium" -> stats.mediumSolved = count;
+                            case "Hard" -> stats.hardSolved = count;
+                        }
+                    }
+                } else {
+                    stats.error = "LeetCode stats unavailable for '" + username + "'";
+                }
             } else {
                 stats.error = "LeetCode API returned status " + response.statusCode();
             }
@@ -98,10 +123,11 @@ public class PlatformStatsService {
     private PlatformStats fetchCodeforces(String username) {
         PlatformStats stats = new PlatformStats();
         try {
+            String encodedUser = java.net.URLEncoder.encode(username, java.nio.charset.StandardCharsets.UTF_8);
             HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create("https://codeforces.com/api/user.status?handle=" + username + "&from=1&count=2500"))
+                    .uri(URI.create("https://codeforces.com/api/user.status?handle=" + encodedUser + "&from=1&count=10000"))
                     .header("User-Agent", "Mozilla/5.0")
-                    .timeout(Duration.ofSeconds(8))
+                    .timeout(Duration.ofSeconds(12))
                     .GET()
                     .build();
 
@@ -210,21 +236,16 @@ public class PlatformStatsService {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
             if (response.statusCode() == 200) {
-                String body = response.body();
-                // Extract fullySolved count
-                java.util.regex.Matcher m = java.util.regex.Pattern
-                        .compile("\"count\"\\s*:\\s*(\\d+)")
-                        .matcher(body);
-                
-                int total = 0;
-                while (m.find()) {
-                    int val = Integer.parseInt(m.group(1));
-                    if (val > total) total = val;
-                }
-                
-                if (total > 0) {
-                    stats.totalSolved = total;
-                    return stats;
+                com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                com.fasterxml.jackson.databind.JsonNode root = mapper.readTree(response.body());
+                if (root.path("success").asBoolean(true)) {
+                    int fully = root.path("fullySolved").path("count").asInt(0);
+                    int partial = root.path("partiallySolved").path("count").asInt(0);
+                    int total = fully + partial;
+                    if (total > 0) {
+                        stats.totalSolved = total;
+                        return stats;
+                    }
                 }
             }
         } catch (Exception e) {

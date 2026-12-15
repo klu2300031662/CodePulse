@@ -1,20 +1,34 @@
 import { NextResponse } from 'next/server';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+function normalizeUsername(raw: string): string {
+  const trimmed = raw.trim().replace(/^@/, '');
+  const urlMatch = trimmed.match(/leetcode\.com\/(?:u\/)?([^/?#]+)/i);
+  return urlMatch ? urlMatch[1] : trimmed.replace(/\/+$/, '');
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const username = searchParams.get('username');
+  const rawUsername = searchParams.get('username');
 
-  if (!username) {
+  if (!rawUsername) {
     return NextResponse.json({ error: 'Username is required' }, { status: 400 });
   }
 
+  const username = normalizeUsername(rawUsername);
+
   try {
-    // Fetch recent accepted submissions from LeetCode GraphQL
+    // Fetch recent accepted submissions from LeetCode GraphQL (never cache)
     const response = await fetch('https://leetcode.com/graphql', {
       method: 'POST',
+      cache: 'no-store',
       headers: {
         'Content-Type': 'application/json',
         'Referer': 'https://leetcode.com',
+        'Origin': 'https://leetcode.com',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       },
       body: JSON.stringify({
         query: `
@@ -29,8 +43,8 @@ export async function GET(request: Request) {
           }
         `,
         variables: {
-          username: username,
-          limit: 15,
+          username,
+          limit: 20,
         },
       }),
     });
@@ -50,7 +64,10 @@ export async function GET(request: Request) {
       return true;
     });
 
-    return NextResponse.json({ submissions: unique });
+    return NextResponse.json(
+      { submissions: unique },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
   } catch (error) {
     console.error('LeetCode API error:', error);
     return NextResponse.json({ error: 'Failed to fetch recent submissions' }, { status: 500 });

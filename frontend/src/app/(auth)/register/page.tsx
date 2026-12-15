@@ -40,6 +40,11 @@ export default function RegisterPage() {
   };
   const allPasswordChecksPassed = Object.values(passwordChecks).every(Boolean);
 
+  // Warm up backend on mount so Render cold starts finish before OTP/signup
+  useEffect(() => {
+    AuthService.warmup();
+  }, []);
+
   // OTP countdown timer
   useEffect(() => {
     if (otpTimer <= 0) return;

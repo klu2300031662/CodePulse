@@ -65,7 +65,7 @@ interface DashboardState {
   loading: boolean;
 
   // Actions
-  fetchPlatforms: (isGuest?: boolean) => Promise<PlatformLink[]>;
+  fetchPlatforms: (isGuest?: boolean, force?: boolean) => Promise<PlatformLink[]>;
   fetchProblems: (isGuest?: boolean) => Promise<Problem[]>;
   fetchAll: (isGuest?: boolean) => Promise<void>;
   refreshInBackground: (isGuest?: boolean) => void;
@@ -87,6 +87,7 @@ interface DashboardState {
   setPlatforms: (platforms: PlatformLink[]) => void;
   removePlatformOptimistic: (id: number) => void;
   addPlatformOptimistic: (platform: PlatformLink) => void;
+  updatePlatformOptimistic: (platform: PlatformLink) => void;
 }
 
 export const useDashboardStore = create<DashboardState>()((set, get) => ({
@@ -99,7 +100,7 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
   problemsLoaded: false,
   loading: false,
 
-  fetchPlatforms: async (isGuest = false) => {
+  fetchPlatforms: async (isGuest = false, force = false) => {
     if (isGuest) {
       set({ platforms: [], platformsLoaded: true });
       return [];
@@ -107,21 +108,9 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
 
     const state = get();
 
-    // If loaded in memory, return instantly
-    if (state.platformsLoaded) return state.platforms;
-
-    // Try localStorage first for instant render
-    const cached = loadFromStorage<PlatformLink[]>('platforms');
-    if (cached && cached.length > 0 && !isStale('platforms')) {
-      set({ platforms: cached, platformsLoaded: true });
-      return cached;
-    }
-
-    // If we have stale cache, use it immediately but refresh in background
-    if (cached && cached.length > 0) {
-      set({ platforms: cached, platformsLoaded: true });
-      // Background refresh
-      if (!isGuest) {
+    // If loaded in memory and not forced, return immediately (refresh in background if stale)
+    if (state.platformsLoaded && !force) {
+      if (isStale('platforms')) {
         PlatformService.getUserPlatforms()
           .then(data => {
             set({ platforms: data });
@@ -129,7 +118,28 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
           })
           .catch(() => {});
       }
-      return cached;
+      return state.platforms;
+    }
+
+    // Try localStorage first for instant render (unless forced)
+    if (!force) {
+      const cached = loadFromStorage<PlatformLink[]>('platforms');
+      if (cached && cached.length > 0 && !isStale('platforms')) {
+        set({ platforms: cached, platformsLoaded: true });
+        return cached;
+      }
+
+      // If we have stale cache, use it immediately but refresh in background
+      if (cached && cached.length > 0) {
+        set({ platforms: cached, platformsLoaded: true });
+        PlatformService.getUserPlatforms()
+          .then(data => {
+            set({ platforms: data });
+            saveToStorage('platforms', data);
+          })
+          .catch(() => {});
+        return cached;
+      }
     }
 
     if (isGuest) {
@@ -258,6 +268,12 @@ export const useDashboardStore = create<DashboardState>()((set, get) => ({
   addPlatformOptimistic: (platform: PlatformLink) => {
     const updated = [...get().platforms, platform];
     set({ platforms: updated });
+    saveToStorage('platforms', updated);
+  },
+
+  updatePlatformOptimistic: (platform: PlatformLink) => {
+    const updated = get().platforms.map(p => (p.id === platform.id ? platform : p));
+    set({ platforms: updated, platformsLoaded: true });
     saveToStorage('platforms', updated);
   },
 
