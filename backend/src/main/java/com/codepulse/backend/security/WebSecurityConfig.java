@@ -63,7 +63,9 @@ public class WebSecurityConfig {
     configuration.setAllowedOriginPatterns(Arrays.asList(
         "http://localhost:*",
         "http://127.0.0.1:*",
-        "https://*.vercel.app"));
+        "https://*.vercel.app",
+        "https://codepulse.tech",
+        "https://www.codepulse.tech"));
 
     configuration.setAllowedMethods(Arrays.asList(
         "GET", "POST", "PUT", "DELETE", "OPTIONS"));
